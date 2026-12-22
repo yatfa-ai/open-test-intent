@@ -320,6 +320,47 @@ func TestValidateMessages(t *testing.T) {
 	}
 }
 
+// The type names typeOf prints in every "expected type X, got Y" message.
+// Every other assertion in this suite (and in bounds_test.go and
+// pattern_test.go) pins only "number", because the shipped schema and its
+// fixtures only ever mismatch a number into a typed slot — so the five
+// remaining names (string, object, array, boolean, null) were each
+// mutation-survivable before this test. A malformed @intent reaches a real
+// adopter as exactly these messages.
+func TestValidateTypeNames(t *testing.T) {
+	schema := mustSchema(t, `{
+		"type": "object",
+		"properties": {
+			"entity":        {"type": "string"},
+			"preconditions": {"type": "array"},
+			"meta":          {"type": "object"},
+			"flag":          {"type": "number"}
+		}
+	}`)
+	cases := []struct {
+		instance string
+		want     []string
+	}{
+		{`null`, []string{`<root>: expected type object, got null`}},
+		{`"s"`, []string{`<root>: expected type object, got string`}},
+		{`[1]`, []string{`<root>: expected type object, got array`}},
+		{`true`, []string{`<root>: expected type object, got boolean`}},
+		{`{"entity": null}`, []string{`entity: expected type string, got null`}},
+		{`{"entity": {}}`, []string{`entity: expected type string, got object`}},
+		{`{"entity": []}`, []string{`entity: expected type string, got array`}},
+		{`{"entity": false}`, []string{`entity: expected type string, got boolean`}},
+		{`{"preconditions": "x"}`, []string{`preconditions: expected type array, got string`}},
+		{`{"meta": "x"}`, []string{`meta: expected type object, got string`}},
+		{`{"flag": "x"}`, []string{`flag: expected type number, got string`}},
+	}
+	for _, tc := range cases {
+		got := schema.Validate(mustDecode(t, tc.instance))
+		if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+			t.Errorf("Validate(%s):\n got  %q\n want %q", tc.instance, got, tc.want)
+		}
+	}
+}
+
 // A boolean schema (draft-07 allows `true`/`false` in place of an object)
 // enforces nothing.
 func TestValidateIgnoresNonObjectSchema(t *testing.T) {
